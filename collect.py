@@ -13,28 +13,17 @@ HEADERS = {"x-apisports-key": API_KEY}
 BASE = "https://v3.football.api-sports.io"
 
 # Каких букмекеров берем (Босс сказал "по определенным")
-BOOKMAKERS = ["Betano", "William Hill"]
-
+BOOKMAKERS = [
+    b.strip()
+    for b in os.getenv("BOOKMAKERS", "Betano,William Hill").split(",")
+    if b.strip()
+]
 TOP_LEAGUES = {
-    39,   # АПЛ
-    140,  # Ла Лига
-    135,  # Серия А
-    78,   # Бундеслига
-    61,   # Лига 1
-    235,  # РПЛ
-    2,    # Лига Чемпионов
-    3,    # Лига Европы
-    253,  # MLS
-    262,  # Liga MX (Мексика)
-    71,   # Бразилия Серия А
-    128,  # Аргентина
-    45,   # Англия (FA Cup)
-    48,   # Англия (League Cup)
-    137,  # Кубок Италии
-    143,  # Кубок Испании
-    66,   # Кубок Франции
-    81,   # Кубок Германии
+    int(x)
+    for x in os.getenv("TOP_LEAGUES", "39,140,135,78,61,235,2,3,253,262,71,128,45,48,137,143,66,81").split(",")
+    if x.strip()
 }
+MAX_MATCHES = int(os.getenv("MAX_MATCHES", "5"))
 
 # Какие рынки нам нужны по заданию Босса
 # Match Winner = П1/Х/П2
@@ -43,9 +32,6 @@ TOP_LEAGUES = {
 # Asian Handicap = фора (Ф1/Ф2, ищем целые значения)
 MARKETS = ["Match Winner", "Double Chance", "Goals Over/Under", "Asian Handicap"]
 ALLOWED_TOTAL_VALUES = {"Over 2.5", "Under 2.5", "Over 3.5", "Under 3.5"}
-
-# Сколько матчей обрабатываем за раз (экономия лимита)
-MAX_MATCHES = 5
 
 def get_fixtures_today():
     """Получить список матчей на сегодня.
