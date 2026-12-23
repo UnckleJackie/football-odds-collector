@@ -1,3 +1,10 @@
+"""Инициализация базы данных football.db.
+
+Создаёт таблицы fixtures, odds_snapshots, predictions, индексы и
+включает WAL. Идемпотентен: можно запускать повторно — существующие
+таблицы и данные не трогает.
+"""
+
 import sqlite3
 
 conn = sqlite3.connect("football.db")

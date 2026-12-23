@@ -13,7 +13,14 @@ if not TOKEN or not CHAT_ID:
     raise ValueError("TELEGRAM_TOKEN или TELEGRAM_CHAT_ID не найден в .env - проверьте файл")
 
 def send_telegram(text):
-    """Отправить сообщение в Telegram. Вернуть True при успехе."""
+    """Отправить сообщение в Telegram.
+
+    Args:
+        text: текст сообщения (HTML-разметка, parse_mode=HTML).
+
+    Returns:
+        True при успехе (HTTP 200 от Telegram), False иначе.
+    """
     url = f"https://api.telegram.org/bot{TOKEN}/sendMessage"
     r = requests.post(url, json={
         "chat_id": CHAT_ID,
@@ -26,7 +33,11 @@ def send_telegram(text):
 
 
 def check_pending():
-    """Найти pending-прогнозы и отправить в Telegram."""
+    """Найти pending-прогнозы и отправить в Telegram.
+
+    Выбирает predictions со status='pending', для каждого формирует
+    сообщение, отправляет, при успехе обновляет status='sent' и sent_at.
+    """
     conn = sqlite3.connect("football.db")
     conn.row_factory = sqlite3.Row
     try:

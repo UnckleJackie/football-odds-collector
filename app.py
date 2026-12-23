@@ -14,7 +14,7 @@ def get_db():
 
 @app.get("/", response_class=HTMLResponse)
 def index(request: Request):
-    """Главная страница - приветствие."""
+    """Главная страница — приветствие и меню навигации."""
     return templates.TemplateResponse(
         request=request,
         name="index.html",
@@ -23,12 +23,20 @@ def index(request: Request):
 
 @app.get("/health", response_class=HTMLResponse)
 def health():
-    """Проверка, что сервер жив."""
+    """Проверка, что сервер жив. Возвращает простой HTML."""
     return "<h1>OK</h1><p>Сервер работает.</p>"
 
 @app.get("/matches", response_class=HTMLResponse)
 def matches(request: Request):
-    """Страница со списком матчей и коэффициенты."""
+    """Страница со списком матчей и коэффициентами.
+
+    SQL с GROUP BY и коррелированными подзапросами: для каждой
+    группы (fixture_id, bookmaker, market, value_name) достаёт
+    opening (первый снимок) и current (последний), плюс COUNT(*).
+
+    Возвращает HTML-таблицу: матч, дата, букмекер, рынок, значение,
+    открытие, текущий, Δ (стрелка), число снимков.
+    """
     conn = get_db()
     try:
         cursor = conn.cursor()
@@ -73,7 +81,11 @@ def matches(request: Request):
 
 @app.get("/prediction/new", response_class=HTMLResponse)
 def prediction_new(request: Request):
-    """Страница с формой создания прогноза."""
+    """Страница с формой создания прогноза.
+
+    Выбирает предстоящие матчи (status='NS', home_team не NULL),
+    сортирует по дате, LIMIT 50 — для выпадающего списка в форме.
+    """
     conn = get_db()
     try:
         cursor = conn.cursor()
@@ -100,7 +112,19 @@ def prediction_create(
     fixture_id: int = Form(...),
     prediction: str = Form(...)
 ):
-    """Принять форму и сохранить прогноз."""
+    """Принять форму и сохранить прогноз.
+
+    Вставляет строку в predictions со status='pending'.
+    При пустом прогнозе или несуществующем fixture_id (IntegrityError
+    от FK) — редирект обратно на форму. При успехе — редирект на /predictions.
+
+    Args:
+        fixture_id: ID матча из формы.
+        prediction: текст прогноза из формы.
+
+    Returns:
+        RedirectResponse (PRG-паттерн, 303).
+    """
     if not prediction.strip():
         return RedirectResponse(url="/prediction/new", status_code=303)
     
@@ -122,7 +146,11 @@ def prediction_create(
 
 @app.get("/predictions", response_class=HTMLResponse)
 def predictions_list(request: Request):
-    """Страница со списком всех прогнозов."""
+    """Страница со списком всех прогнозов.
+
+    JOIN с fixtures для имён команд. Сортировка по created_at DESC.
+    Показывает статус (pending/sent), sent_at, result.
+    """
     conn = get_db()
     try:
         cursor = conn.cursor()
@@ -144,7 +172,11 @@ def predictions_list(request: Request):
 
 @app.get("/stats", response_class=HTMLResponse)
 def stats(request: Request):
-    """Статистика по прогнозам."""
+    """Статистика по прогнозам.
+
+    GROUP BY result — сколько win/lose/unknown/void.
+    Плюс общее число прогнозов (включая pending).
+    """
     conn = get_db()
     try:
         cursor = conn.cursor()

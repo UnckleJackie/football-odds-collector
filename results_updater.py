@@ -14,7 +14,19 @@ FINISHED_STATUSES = {"FT", "AET", "PEN"}
 
 
 def evaluate_prediction(prediction_text, home_goals, away_goals):
-    """Сравнить текст прогноза со счётом. Вернуть 'win'/'lose'/'unknown'."""
+    """Сравнить текст прогноза со счётом. Вернуть 'win'/'lose'/'unknown'.
+
+    Эвристика по ключевым словам: П1/П2/Х, Over 2.5/Under 2.5.
+    Не покрывает форы, двойной исход, точный счёт — для них 'unknown'.
+
+    Args:
+        prediction_text: текст прогноза от пользователя.
+        home_goals: голы хозяев.
+        away_goals: голы гостей.
+
+    Returns:
+        'win', 'lose' или 'unknown'.
+    """
     text = prediction_text.lower().strip()
     total = home_goals + away_goals
 
@@ -37,7 +49,12 @@ def evaluate_prediction(prediction_text, home_goals, away_goals):
 
 
 def update_results():
-    """Обновить результаты для всех sent-прогнозов без результата."""
+    """Обновить результаты для всех sent-прогнозов без результата.
+
+    Запрашивает /fixtures?id=... для каждого прогноза, проверяет статус
+    (FT/AET/PEN), парсит счёт, сравнивает с прогнозом, пишет result.
+    Пропускает матчи, которые ещё не закончились, и с неизвестным счётом.
+    """
     conn = sqlite3.connect("football.db")
     conn.row_factory = sqlite3.Row
     try:

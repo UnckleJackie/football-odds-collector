@@ -48,7 +48,13 @@ ALLOWED_TOTAL_VALUES = {"Over 2.5", "Under 2.5", "Over 3.5", "Under 3.5"}
 MAX_MATCHES = 5
 
 def get_fixtures_today():
-    """Получить список матчей на сегодня."""
+    """Получить список матчей на сегодня.
+
+    Запрашивает /fixtures?date=сегодня у API-Sports.
+
+    Returns:
+        Список словарей (response из JSON). Пустой список при ошибке.
+    """
     today = date.today().isoformat()
     r = requests.get(f"{BASE}/fixtures", headers=HEADERS, params={"date": today}, timeout=30)
     r.raise_for_status()
@@ -58,7 +64,16 @@ def get_fixtures_today():
     return data.get("response", [])
 
 def get_odds(fixture_id):
-    """Получить коэффициенты на матч."""
+    """Получить коэффициенты на матч.
+
+    Запрашивает /odds?fixture=<id> у API-Sports.
+
+    Args:
+        fixture_id: ID матча (fixtures.id).
+
+    Returns:
+        JSON-ответ API в виде словаря (поле response — список).
+    """
     r = requests.get(f"{BASE}/odds", headers=HEADERS, params={"fixture": fixture_id}, timeout=30)
     r.raise_for_status()
     data = r.json()
@@ -68,7 +83,15 @@ def get_odds(fixture_id):
 
 
 def save_fixture(conn, fixture):
-    """Сохранить матч в таблицу fixtures (если еще нет)."""
+    """Сохранить матч в таблицу fixtures (upsert).
+
+    Использует INSERT ... ON CONFLICT(id) DO UPDATE — если матч уже
+    есть, обновляет лигу, команды, дату и статус.
+
+    Args:
+        conn: соединение sqlite3.
+        fixture: словарь одного матча из response /fixtures.
+    """
     cursor = conn.cursor()
     f = fixture["fixture"]
     league = fixture["league"]
@@ -89,7 +112,20 @@ ON CONFLICT(id) DO UPDATE SET
 
 
 def save_odds(conn, fixture_id, odds_data):
-    """Сохранить коэффициенты в odds_snapshots. Вернуть число вставленных строк."""
+    """Сохранить коэффициенты в odds_snapshots.
+
+    Проходит по букмекерам → рынкам → значениям, фильтрует по BOOKMAKERS
+    и MARKETS (для тоталов — только 2.5 и 3.5), вставляет строки с текущим
+    timestamp. Каждый вызов добавляет НОВЫЕ строки (история, не перезапись).
+
+    Args:
+        conn: соединение sqlite3.
+        fixture_id: ID матча (fixtures.id).
+        odds_data: JSON-ответ от API /odds.
+
+    Returns:
+        Число вставленных строк (int). 0, если response пустой.
+    """
     if not odds_data.get("response"):
         return 0
 
@@ -118,7 +154,16 @@ def save_odds(conn, fixture_id, odds_data):
 
 
 def run_collection():
-    """Один цикл сбора: fixtures -> фильтр NS -> odds -> сохранение."""
+    """Один цикл сбора: fixtures → фильтр NS → odds → сохранение.
+
+    Получает матчи на сегодня, оставляет только NS в топ-лигах,
+    берёт первые MAX_MATCHES, для каждого сохраняет fixture и
+    запрашивает /odds, затем сохраняет коэффициенты.
+    Ошибки ловит и печатает, соединение закрывает в finally.
+
+    Returns:
+        None.
+    """
     print(f"\n=== Запуск сбора: {datetime.now().isoformat()} ===")
 
     conn = sqlite3.connect("football.db")

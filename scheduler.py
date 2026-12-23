@@ -4,7 +4,11 @@ from collect import run_collection
 from results_updater import update_results
 
 def main():
-    # Запускать каждые 3 часа
+    """Точка входа планировщика.
+
+    Регистрирует задачи (collect — 3ч, results — 6ч), делает первый
+    запуск сразу, затем крутит цикл с run_pending() раз в минуту.
+    """
     schedule.every(3).hours.do(run_collection)
     schedule.every(6).hours.do(update_results)
 
