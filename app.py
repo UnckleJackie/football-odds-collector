@@ -30,18 +30,19 @@ def health():
 def matches(
     request: Request,
     bookmaker: str = "",
+    market: str = "",
+    league_id: str = "",
+    date_from: str = "",
+    date_to: str = "",
     page: int = 1,
     page_size: int = 50,
 ):
     """Страница со списком матчей и коэффициентами.
 
-    Поддерживает фильтр по букмекеру (?bookmaker=) и пагинацию
-    (?page=N&page_size=20|50|100|500). SQL с GROUP BY и коррелированными
-    подзапросами: для каждой группы (fixture_id, bookmaker, market,
-    value_name) достаёт opening (первый снимок) и current (последний),
-    плюс COUNT(*).
+    Поддерживает фильтры (?bookmaker=, ?market=, ?league_id=, ?date_from=&date_to=)
+    и пагинацию (?page=N&page_size=20|50|100|500).
+    SQL с GROUP BY и коррелированными подзапросами: opening/current + COUNT(*).
     """
-    # Валидация page_size — только из разрешённого списка
     if page_size not in (20, 50, 100, 500):
         page_size = 50
     if page < 1:
@@ -51,18 +52,41 @@ def matches(
     try:
         cursor = conn.cursor()
 
-        # Список всех букмекеров — для выпадающего списка
+        # Справочники для выпадающих списков
         cursor.execute("SELECT DISTINCT bookmaker FROM odds_snapshots ORDER BY bookmaker")
         bookmakers = [r["bookmaker"] for r in cursor.fetchall()]
 
-        # Условие WHERE (собираем безопасно, через параметры)
+        cursor.execute("SELECT DISTINCT market FROM odds_snapshots ORDER BY market")
+        markets = [r["market"] for r in cursor.fetchall()]
+
+        cursor.execute("""
+            SELECT DISTINCT f.league_id, f.league_name
+            FROM fixtures f
+            WHERE f.league_id IS NOT NULL
+            ORDER BY f.league_name
+        """)
+        leagues = [dict(r) for r in cursor.fetchall()]
+
+        # WHERE + params
         where = "WHERE f.home_team IS NOT NULL"
         params = []
         if bookmaker:
             where += " AND o.bookmaker = ?"
             params.append(bookmaker)
+        if market:
+            where += " AND o.market = ?"
+            params.append(market)
+        if league_id:
+            where += " AND f.league_id = ?"
+            params.append(league_id)
+        if date_from:
+            where += " AND substr(f.match_date, 1, 10) >= ?"
+            params.append(date_from)
+        if date_to:
+            where += " AND substr(f.match_date, 1, 10) <= ?"
+            params.append(date_to)
 
-        # Общее число групп (для пагинации)
+        # Общее число групп
         cursor.execute(f"""
             SELECT COUNT(*) FROM (
                 SELECT 1
@@ -79,12 +103,12 @@ def matches(
             page = total_pages
         offset = (page - 1) * page_size
 
-        # Основной запрос с LIMIT/OFFSET
         cursor.execute(f"""
             SELECT
                 f.id AS fixture_id,
                 f.home_team,
                 f.away_team,
+                f.league_name,
                 f.match_date,
                 o.bookmaker,
                 o.market,
@@ -121,7 +145,13 @@ def matches(
             "rows": rows,
             "total": total,
             "bookmakers": bookmakers,
+            "markets": markets,
+            "leagues": leagues,
             "current_bookmaker": bookmaker,
+            "current_market": market,
+            "current_league_id": league_id,
+            "date_from": date_from,
+            "date_to": date_to,
             "page": page,
             "page_size": page_size,
             "total_pages": total_pages,

@@ -8,8 +8,8 @@
             h1 { color: #333; }
             .info { color: #666; margin-bottom: 15px; }
             .filters { background: #fff; padding: 12px; border-radius: 6px; margin-bottom: 15px; }
-            .filters label { margin-right: 10px; }
-            .filters select, .filters button { padding: 5px 8px; margin-right: 8px; }
+            .filters label { margin-right: 5px; font-weight: bold; }
+            .filters select, .filters input, .filters button { padding: 5px 8px; margin-right: 10px; margin-bottom: 5px; }
             table { border-collapse: collapse; width: 100%; background: #fff; }
             th, td { border: 1px solid #ddd; padding: 8px; text-align: left; font-size: 13px; }
             th { background: #4a6fa5; color: #fff; }
@@ -36,6 +36,29 @@
                 {% endfor %}
             </select>
 
+            <label for="market">Рынок:</label>
+            <select name="market" id="market">
+                <option value="">Все</option>
+                {% for m in markets %}
+                <option value="{{ m }}" {% if m == current_market %}selected{% endif %}>{{ m }}</option>
+                {% endfor %}
+            </select>
+
+            <label for="league_id">Лига:</label>
+            <select name="league_id" id="league_id">
+                <option value="">Все</option>
+                {% for l in leagues %}
+                <option value="{{ l.league_id }}" {% if l.league_id|string == current_league_id %}selected{% endif %}>{{ l.league_name }}</option>
+                {% endfor %}
+            </select>
+
+            <br>
+            <label for="date_from">Дата с:</label>
+            <input type="date" name="date_from" id="date_from" value="{{ date_from }}">
+
+            <label for="date_to">по:</label>
+            <input type="date" name="date_to" id="date_to" value="{{ date_to }}">
+
             <label for="page_size">На странице:</label>
             <select name="page_size" id="page_size">
                 {% for ps in [20, 50, 100, 500] %}
@@ -44,11 +67,13 @@
             </select>
 
             <button type="submit">Применить</button>
+            <a href="/matches">Сбросить</a>
         </form>
 
         <table>
             <thead>
                 <tr>
+                    <th>Лига</th>
                     <th>Матч</th>
                     <th>Дата</th>
                     <th>Букмекер</th>
@@ -63,6 +88,7 @@
             <tbody>
                 {% for row in rows %}
                 <tr>
+                    <td>{{ row.league_name or '?' }}</td>
                     <td>{{ row.home_team or '?' }} — {{ row.away_team or '?' }}</td>
                     <td>{{ (row.match_date or '?')[:16] }}</td>
                     <td>{{ row.bookmaker }}</td>
@@ -92,11 +118,11 @@
         {% if total_pages > 1 %}
         <div class="pagination">
             {% if page > 1 %}
-            <a href="/matches?bookmaker={{ current_bookmaker|urlencode }}&page={{ page - 1 }}&page_size={{ page_size }}">← Назад</a>
+            <a href="/matches?bookmaker={{ current_bookmaker|urlencode }}&market={{ current_market|urlencode }}&league_id={{ current_league_id|urlencode }}&date_from={{ date_from }}&date_to={{ date_to }}&page={{ page - 1 }}&page_size={{ page_size }}">← Назад</a>
             {% endif %}
             <span>Страница {{ page }} из {{ total_pages }}</span>
             {% if page < total_pages %}
-            <a href="/matches?bookmaker={{ current_bookmaker|urlencode }}&page={{ page + 1 }}&page_size={{ page_size }}">Вперёд →</a>
+            <a href="/matches?bookmaker={{ current_bookmaker|urlencode }}&market={{ current_market|urlencode }}&league_id={{ current_league_id|urlencode }}&date_from={{ date_from }}&date_to={{ date_to }}&page={{ page + 1 }}&page_size={{ page_size }}">Вперёд →</a>
             {% endif %}
         </div>
         {% endif %}
