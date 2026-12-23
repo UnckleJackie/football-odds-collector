@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Новый прогноз</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 30px; background: #f5f5f5; }
+        form { background: #fff; padding: 20px; border-radius: 8px; max-width: 600px; }
+        label { display: block; margin-top: 15px; font-weight: bold; }
+        select, textarea { width: 100%; padding: 8px; margin-top: 5px; box-sizing: border-box; }
+        button { margin-top: 20px; padding: 10px 20px; background: #4a6fa5; color: #fff; border: none; border-radius: 4px; cursor: pointer; font-size: 15px; }
+        button:hover { background: #3a5a8a; }
+    </style>
+</head>
+<body>
+    <h1>Новый прогноз</h1>
+    <p><a href="/matches">← К таблице матчей</a> | <a href="/predictions">Все прогнозы →</a></p>
+
+    <form method="post" action="/prediction/create">
+        <label for="fixture_id">Матч:</label>
+        <select name="fixture_id" id="fixture_id" required>
+            <option value="">— выберите матч —</option>
+            {% for f in fixtures %}
+            <option value="{{ f.id }}">
+                {{ f.home_team }} — {{ f.away_team }} ({{ f.match_date[:10] }})
+            </option>
+            {% endfor %}
+        </select>
+
+        <label for="prediction">Прогноз:</label>
+        <textarea name="prediction" id="prediction" rows="4" 
+                  placeholder="Например: П1, тотал больше 2.5, обе забьют..." required></textarea>
+
+        <button type="submit">Отправить прогноз</button>
+    </form>
+</body>
+</html>

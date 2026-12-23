@@ -1,0 +1,13 @@
+.env
+*.db
+*.db.bak
+venv/
+__pycache__/
+*.pyc
+status*.json
+odds_*.json
+archive/
+*.db-wal
+*.db-shm
+*.db.backup
+.vscode/
