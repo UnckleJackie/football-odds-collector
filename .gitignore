@@ -10,4 +10,5 @@ archive/
 *.db-wal
 *.db-shm
 *.db.backup
+*.db.backup*
 .vscode/

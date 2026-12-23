@@ -27,48 +27,89 @@ def health():
     return "<h1>OK</h1><p>Сервер работает.</p>"
 
 @app.get("/matches", response_class=HTMLResponse)
-def matches(request: Request):
+def matches(
+    request: Request,
+    bookmaker: str = "",
+    page: int = 1,
+    page_size: int = 50,
+):
     """Страница со списком матчей и коэффициентами.
 
-    SQL с GROUP BY и коррелированными подзапросами: для каждой
-    группы (fixture_id, bookmaker, market, value_name) достаёт
-    opening (первый снимок) и current (последний), плюс COUNT(*).
-
-    Возвращает HTML-таблицу: матч, дата, букмекер, рынок, значение,
-    открытие, текущий, Δ (стрелка), число снимков.
+    Поддерживает фильтр по букмекеру (?bookmaker=) и пагинацию
+    (?page=N&page_size=20|50|100|500). SQL с GROUP BY и коррелированными
+    подзапросами: для каждой группы (fixture_id, bookmaker, market,
+    value_name) достаёт opening (первый снимок) и current (последний),
+    плюс COUNT(*).
     """
+    # Валидация page_size — только из разрешённого списка
+    if page_size not in (20, 50, 100, 500):
+        page_size = 50
+    if page < 1:
+        page = 1
+
     conn = get_db()
     try:
         cursor = conn.cursor()
-        
-        cursor.execute("""
-        SELECT
-            f.id AS fixture_id,
-            f.home_team,
-            f.away_team,
-            f.match_date,
-            o.bookmaker,
-            o.market,
-            o.value_name,
-            (SELECT odd FROM odds_snapshots o2
-            WHERE o2.fixture_id = o.fixture_id
-                AND o2.bookmaker = o.bookmaker
-                AND o2.market = o.market
-                AND o2.value_name = o.value_name
-            ORDER BY o2.created_at ASC LIMIT 1) AS opening,
-            (SELECT odd FROM odds_snapshots o2
-            WHERE o2.fixture_id = o.fixture_id
-                AND o2.bookmaker = o.bookmaker
-                AND o2.market = o.market
-                AND o2.value_name = o.value_name
-            ORDER BY o2.created_at DESC LIMIT 1) AS current,
-            COUNT(*) AS snapshots
-        FROM odds_snapshots o
-        LEFT JOIN fixtures f ON f.id = o.fixture_id
-        GROUP BY o.fixture_id, o.bookmaker, o.market, o.value_name
-        ORDER BY f.match_date, o.bookmaker, o.market, o.value_name
-        """)
-    
+
+        # Список всех букмекеров — для выпадающего списка
+        cursor.execute("SELECT DISTINCT bookmaker FROM odds_snapshots ORDER BY bookmaker")
+        bookmakers = [r["bookmaker"] for r in cursor.fetchall()]
+
+        # Условие WHERE (собираем безопасно, через параметры)
+        where = "WHERE f.home_team IS NOT NULL"
+        params = []
+        if bookmaker:
+            where += " AND o.bookmaker = ?"
+            params.append(bookmaker)
+
+        # Общее число групп (для пагинации)
+        cursor.execute(f"""
+            SELECT COUNT(*) FROM (
+                SELECT 1
+                FROM odds_snapshots o
+                LEFT JOIN fixtures f ON f.id = o.fixture_id
+                {where}
+                GROUP BY o.fixture_id, o.bookmaker, o.market, o.value_name
+            )
+        """, params)
+        total = cursor.fetchone()[0]
+
+        total_pages = max(1, (total + page_size - 1) // page_size)
+        if page > total_pages:
+            page = total_pages
+        offset = (page - 1) * page_size
+
+        # Основной запрос с LIMIT/OFFSET
+        cursor.execute(f"""
+            SELECT
+                f.id AS fixture_id,
+                f.home_team,
+                f.away_team,
+                f.match_date,
+                o.bookmaker,
+                o.market,
+                o.value_name,
+                (SELECT odd FROM odds_snapshots o2
+                 WHERE o2.fixture_id = o.fixture_id
+                   AND o2.bookmaker = o.bookmaker
+                   AND o2.market = o.market
+                   AND o2.value_name = o.value_name
+                 ORDER BY o2.created_at ASC LIMIT 1) AS opening,
+                (SELECT odd FROM odds_snapshots o2
+                 WHERE o2.fixture_id = o.fixture_id
+                   AND o2.bookmaker = o.bookmaker
+                   AND o2.market = o.market
+                   AND o2.value_name = o.value_name
+                 ORDER BY o2.created_at DESC LIMIT 1) AS current,
+                COUNT(*) AS snapshots
+            FROM odds_snapshots o
+            LEFT JOIN fixtures f ON f.id = o.fixture_id
+            {where}
+            GROUP BY o.fixture_id, o.bookmaker, o.market, o.value_name
+            ORDER BY f.match_date DESC, o.bookmaker, o.market, o.value_name
+            LIMIT ? OFFSET ?
+        """, params + [page_size, offset])
+
         rows = [dict(r) for r in cursor.fetchall()]
     finally:
         conn.close()
@@ -76,7 +117,15 @@ def matches(request: Request):
     return templates.TemplateResponse(
         request=request,
         name="matches.html",
-        context={"rows": rows, "total": len(rows)}
+        context={
+            "rows": rows,
+            "total": total,
+            "bookmakers": bookmakers,
+            "current_bookmaker": bookmaker,
+            "page": page,
+            "page_size": page_size,
+            "total_pages": total_pages,
+        }
     )
 
 @app.get("/prediction/new", response_class=HTMLResponse)
