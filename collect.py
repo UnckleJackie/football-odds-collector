@@ -20,7 +20,7 @@ BOOKMAKERS = [
 ]
 TOP_LEAGUES = {
     int(x)
-    for x in os.getenv("TOP_LEAGUES", "39,140,135,78,61,235,2,3,253,262,71,128,45,48,137,143,66,81").split(",")
+    for x in os.getenv("TOP_LEAGUES", "").split(",")
     if x.strip()
 }
 MAX_MATCHES = int(os.getenv("MAX_MATCHES", "5"))
@@ -93,7 +93,16 @@ ON CONFLICT(id) DO UPDATE SET
     away_team = excluded.away_team,
     match_date = excluded.match_date,
     status = excluded.status
-""", (...))
+""", (
+        f["id"],
+        league["id"],
+        league["name"],
+        teams["home"]["name"],
+        teams["away"]["name"],
+        f["date"],
+        f["status"]["short"],
+        datetime.now().isoformat(),
+    ))
     conn.commit()
 
 
@@ -160,10 +169,10 @@ def run_collection():
         print(f"Матчей на сегодня: {len(fixtures)}")
 
         ns_fixtures = [
-            f for f in fixtures 
-            if f["fixture"]["status"]["short"] == "NS" 
-            and f["league"]["id"] in TOP_LEAGUES
-            ]
+            f for f in fixtures
+            if f["fixture"]["status"]["short"] == "NS"
+            and (not TOP_LEAGUES or f["league"]["id"] in TOP_LEAGUES)
+        ]
         print(f"Не начавшихся (NS): {len(ns_fixtures)}")
 
         if not ns_fixtures:

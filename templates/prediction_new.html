@@ -15,8 +15,7 @@
 </head>
 <body>
     <h1>Новый прогноз</h1>
-    <p><a href="/matches">← К таблице матчей</a> | <a href="/predictions">Все прогнозы →</a></p>
-
+    {% include "_nav.html" %}
     <form method="post" action="/prediction/create">
         <label for="fixture_id">Матч:</label>
         <select name="fixture_id" id="fixture_id" required>

@@ -13,12 +13,6 @@
     <body>
         <h1>{{ title }}</h1>
         <p>{{ message }}</p>
-        <p>
-            <a href="/matches">Матчи и коэффициенты</a> |
-            <a href="/prediction/new">Новый прогноз</a> |
-            <a href="/predictions">Все прогнозы</a> |
-            <a href="/stats">Статистика</a> |
-            <a href="/health">Проверка сервера</a>
-        </p>
+        {% include "_nav.html" %}
     </body>
 </html>

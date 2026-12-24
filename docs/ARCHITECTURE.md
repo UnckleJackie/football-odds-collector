@@ -28,7 +28,9 @@
 
 1. **Сбор:** `collect.py` → `/fixtures?date=...` → фильтр NS + топ-лиги → `/odds?fixture=...` → фильтр букмекеров/рынков/тоталов → `INSERT` в `odds_snapshots` (история, не перезапись).
 2. **Показ:** `/matches` → SQL с `GROUP BY` и коррелированными подзапросами → `opening` (первый снимок) и `current` (последний) → HTML-таблица со стрелкой Δ.
-3. **Прогноз:** форма `/prediction/new` → `POST /prediction/create` → `INSERT` в `predictions` (status='pending') → редирект на `/predictions`.
+3. **Прогноз:** есть два способа:
+   - `/prediction/new` — форма с выпадающими списками (структурированный прогноз).
+   - Чекбоксы в `/matches` → `POST /prediction/create_selected` → пачка прогнозов одним действием.
 4. **Уведомление:** `notifier.py` (раз в 60с) → `SELECT ... WHERE status='pending'` → `sendMessage` в Telegram → `UPDATE status='sent'`.
 5. **Результат:** `results_updater.py` → для `sent`-прогнозов без `result` → `/fixtures?id=...` → если статус FT/AET/PEN → `evaluate_prediction` → `UPDATE result`.
 6. **Статистика:** `/stats` → `GROUP BY result` + `COUNT(*)`.
