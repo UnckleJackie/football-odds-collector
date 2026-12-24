@@ -14,18 +14,25 @@
             th, td { border: 1px solid #ddd; padding: 8px; text-align: left; font-size: 13px; }
             th { background: #4a6fa5; color: #fff; }
             tr:nth-child(even) { background: #f9f9f9; }
+            th.check, td.check { width: 24px; text-align: center; }
             .up { color: #2e7d32; font-weight: bold; }
             .down { color: #c62828; font-weight: bold; }
             .same { color: #999; }
             .pagination { margin-top: 15px; }
             .pagination a, .pagination span { margin-right: 10px; }
             .pagination a { color: #4a6fa5; }
+            .actions { margin-top: 15px; background: #fff; padding: 12px; border-radius: 6px; }
+            .actions textarea { width: 100%; padding: 6px; box-sizing: border-box; margin-bottom: 8px; }
+            .actions button { padding: 8px 16px; background: #4a6fa5; color: #fff; border: none; border-radius: 4px; cursor: pointer; font-size: 14px; }
+            .actions button:hover { background: #3a5a8a; }
+            .hint { color: #666; font-size: 12px; margin-top: 6px; }
         </style>
     </head>
     <body>
         <h1>Матчи и коэффициенты</h1>
         <p class="info">Всего строк: {{ total }} (страница {{ page }} из {{ total_pages }})</p>
-        <p><a href="/">← На главную</a></p>
+
+        {% include "_nav.html" %}
 
         <form class="filters" method="get" action="/matches">
             <label for="bookmaker">Букмекер:</label>
@@ -70,50 +77,62 @@
             <a href="/matches">Сбросить</a>
         </form>
 
-        <table>
-            <thead>
-                <tr>
-                    <th>Лига</th>
-                    <th>Матч</th>
-                    <th>Дата</th>
-                    <th>Букмекер</th>
-                    <th>Рынок</th>
-                    <th>Значение</th>
-                    <th>Открытие</th>
-                    <th>Текущий</th>
-                    <th>Δ</th>
-                    <th>Снимков</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for row in rows %}
-                <tr>
-                    <td>{{ row.league_name or '?' }}</td>
-                    <td>{{ row.home_team or '?' }} — {{ row.away_team or '?' }}</td>
-                    <td>{{ (row.match_date or '?')[:16] }}</td>
-                    <td>{{ row.bookmaker }}</td>
-                    <td>{{ row.market }}</td>
-                    <td>{{ row.value_name }}</td>
-                    <td>{{ "%.2f"|format(row.opening) if row.opening is not none else '—' }}</td>
-                    <td>{{ "%.2f"|format(row.current) if row.current is not none else '—' }}</td>
-                    <td>
-                        {% if row.opening is not none and row.current is not none %}
-                            {% if row.current > row.opening %}
-                                <span class="up">↑ {{ "%.2f"|format(row.current - row.opening) }}</span>
-                            {% elif row.current < row.opening %}
-                                <span class="down">↓ {{ "%.2f"|format(row.opening - row.current) }}</span>
+        <form method="post" action="/prediction/create_selected">
+            <table>
+                <thead>
+                    <tr>
+                        <th class="check"><input type="checkbox" id="select-all" title="Выбрать все на странице"></th>
+                        <th>Лига</th>
+                        <th>Матч</th>
+                        <th>Дата</th>
+                        <th>Букмекер</th>
+                        <th>Рынок</th>
+                        <th>Значение</th>
+                        <th>Открытие</th>
+                        <th>Текущий</th>
+                        <th>Δ</th>
+                        <th>Снимков</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in rows %}
+                    <tr>
+                        <td class="check">
+                            <input type="checkbox" name="selected" value="{{ row.fixture_id }}|{{ row.bookmaker }}|{{ row.market }}|{{ row.value_name }}">
+                        </td>
+                        <td>{{ row.league_name or '?' }}</td>
+                        <td>{{ row.home_team or '?' }} — {{ row.away_team or '?' }}</td>
+                        <td>{{ (row.match_date or '?')[:16] }}</td>
+                        <td>{{ row.bookmaker }}</td>
+                        <td>{{ row.market }}</td>
+                        <td>{{ row.value_name }}</td>
+                        <td>{{ "%.2f"|format(row.opening) if row.opening is not none else '—' }}</td>
+                        <td>{{ "%.2f"|format(row.current) if row.current is not none else '—' }}</td>
+                        <td>
+                            {% if row.opening is not none and row.current is not none %}
+                                {% if row.current > row.opening %}
+                                    <span class="up">↑ {{ "%.2f"|format(row.current - row.opening) }}</span>
+                                {% elif row.current < row.opening %}
+                                    <span class="down">↓ {{ "%.2f"|format(row.opening - row.current) }}</span>
+                                {% else %}
+                                    <span class="same">=</span>
+                                {% endif %}
                             {% else %}
-                                <span class="same">=</span>
+                                <span class="same">—</span>
                             {% endif %}
-                        {% else %}
-                            <span class="same">—</span>
-                        {% endif %}
-                    </td>
-                    <td>{{ row.snapshots }}</td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+                        </td>
+                        <td>{{ row.snapshots }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+
+            <div class="actions">
+                <textarea name="comment" rows="2" placeholder="Комментарий (опционально, применится ко всем выбранным)"></textarea>
+                <button type="submit">Отправить выбранные в бот</button>
+                <div class="hint">Отметь галочками строки → «Отправить в бот». Через ≤60 сек уведомления придут в Telegram (если notifier.py запущен). Выбор сохраняется только на текущей странице.</div>
+            </div>
+        </form>
 
         {% if total_pages > 1 %}
         <div class="pagination">
@@ -126,5 +145,14 @@
             {% endif %}
         </div>
         {% endif %}
+
+        <script>
+            const selectAll = document.getElementById('select-all');
+            if (selectAll) {
+                selectAll.addEventListener('change', function() {
+                    document.querySelectorAll('input[name="selected"]').forEach(cb => cb.checked = this.checked);
+                });
+            }
+        </script>
     </body>
 </html>

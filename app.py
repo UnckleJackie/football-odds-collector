@@ -312,3 +312,55 @@ def stats(request: Request):
         name="stats.html",
         context={"by_result": by_result, "total": total}
     )
+
+@app.post("/prediction/create_selected")
+def prediction_create_selected(
+    selected: list[str] = Form(default=[]),
+    comment: str = Form(""),
+):
+    """Создать прогнозы для отмеченных галочками строк /matches.
+
+    Каждый элемент selected — строка 'fixture_id|bookmaker|market|value_name'.
+    Кэф (odd_at_prediction) подтягивается из odds_snapshots как самый свежий.
+    comment — необязательный общий комментарий для всех выбранных.
+    """
+    if not selected:
+        return RedirectResponse(url="/matches", status_code=303)
+
+    comment_clean = comment.strip() or None
+    conn = get_db()
+    created = 0
+    try:
+        cursor = conn.cursor()
+        for item in selected:
+            parts = item.split("|")
+            if len(parts) != 4:
+                continue
+            fid_s, bookmaker, market, value_name = parts
+            try:
+                fixture_id = int(fid_s)
+            except ValueError:
+                continue
+
+            cursor.execute("""
+                SELECT odd FROM odds_snapshots
+                WHERE fixture_id = ? AND bookmaker = ? AND market = ? AND value_name = ?
+                ORDER BY created_at DESC LIMIT 1
+            """, (fixture_id, bookmaker, market, value_name))
+            row = cursor.fetchone()
+            odd_at_prediction = row["odd"] if row else None
+
+            cursor.execute("""
+                INSERT INTO predictions
+                    (fixture_id, bookmaker, market, value_name, odd_at_prediction, prediction, status, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, 'pending', datetime('now'))
+            """, (fixture_id, bookmaker, market, value_name, odd_at_prediction, comment_clean))
+            created += 1
+        conn.commit()
+    except sqlite3.IntegrityError as e:
+        print("Ошибка вставки прогноза:", e)
+    finally:
+        conn.close()
+
+    print(f"Создано прогнозов: {created}")
+    return RedirectResponse(url="/predictions", status_code=303)
