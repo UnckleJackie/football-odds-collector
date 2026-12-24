@@ -35,7 +35,16 @@
                 <td>{{ r.id }}</td>
                 <td>{{ r.home_team or '?' }} — {{ r.away_team or '?' }}</td>
                 <td>{{ (r.match_date or '?')[:16] }}</td>
-                <td>{{ r.prediction }}</td>
+                <td>
+                    {% if r.market and r.value_name %}
+                        {{ r.market }}: <b>{{ r.value_name }}</b>
+                        {% if r.odd_at_prediction %}(кэф {{ "%.2f"|format(r.odd_at_prediction) }}){% endif %}
+                        {% if r.bookmaker %}<br><small>{{ r.bookmaker }}</small>{% endif %}
+                        {% if r.prediction %}<br><small><i>{{ r.prediction }}</i></small>{% endif %}
+                    {% else %}
+                        {{ r.prediction or '?' }}
+                    {% endif %}
+                </td>
                 <td class="{{ r.status }}">{{ r.status }}</td>
                 <td>{{ r.sent_at or '—' }}</td>
                 <td>{{ r.result or '—' }}</td>

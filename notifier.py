@@ -45,7 +45,7 @@ def check_pending():
         cursor = conn.cursor()
 
         cursor.execute("""
-            SELECT p.id, p.fixture_id, p.prediction,
+            SELECT p.id, p.fixture_id, p.prediction, p.bookmaker, p.market, p.value_name, p.odd_at_prediction,
                 f.home_team, f.away_team, f.match_date
             FROM predictions p
             LEFT JOIN fixtures f ON f.id = p.fixture_id
@@ -56,13 +56,25 @@ def check_pending():
 
         for row in rows:
             home = row['home_team'] or '?'
-            away = row['away_team'] or '?'            
-            safe_prediction = html.escape(row['prediction'])
+            away = row['away_team'] or '?'
+            comment = html.escape(row['prediction']) if row['prediction'] else ''
+
+            if row['market'] and row['value_name']:
+                prediction_line = f"{html.escape(row['market'])}: <b>{html.escape(row['value_name'])}</b>"
+                if row['odd_at_prediction']:
+                    prediction_line += f" (кэф {row['odd_at_prediction']:.2f})"
+                if row['bookmaker']:
+                    prediction_line += f"\n<i>{html.escape(row['bookmaker'])}</i>"
+                if comment:
+                    prediction_line += f"\n<i>{comment}</i>"
+            else:
+                prediction_line = comment or '?'
+
             text = (
                 f"<b>🎯 Новый прогноз #{row['id']}</b>\n\n"
-                f"<b>Матч:</b> {home} — {away}\n"
+                f"<b>Матч:</b> {html.escape(home)} — {html.escape(away)}\n"
                 f"<b>Дата:</b> {row['match_date'][:16] if row['match_date'] else '?'}\n"
-                f"<b>Прогноз:</b> {safe_prediction}"
+                f"<b>Прогноз:</b> {prediction_line}"
             )
             if send_telegram(text):
                 cursor.execute(

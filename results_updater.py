@@ -48,6 +48,80 @@ def evaluate_prediction(prediction_text, home_goals, away_goals):
     return "unknown"
 
 
+def evaluate_structured(market, value_name, home_goals, away_goals):
+    """Структурированное сравнение прогноза со счётом.
+
+    Args:
+        market: название рынка (Match Winner, Double Chance, Goals Over/Under, Asian Handicap).
+        value_name: значение (Home, Draw, Away, Over 2.5, Home -1, ...).
+        home_goals: голы хозяев.
+        away_goals: голы гостей.
+
+    Returns:
+        'win', 'lose', 'void' или 'unknown'.
+    """
+    total = home_goals + away_goals
+
+    if market == "Match Winner":
+        if value_name == "Home":
+            return "win" if home_goals > away_goals else "lose"
+        if value_name == "Draw":
+            return "win" if home_goals == away_goals else "lose"
+        if value_name == "Away":
+            return "win" if away_goals > home_goals else "lose"
+
+    elif market == "Double Chance":
+        if value_name in ("Home/Draw", "1X"):
+            return "win" if home_goals >= away_goals else "lose"
+        if value_name in ("Draw/Away", "X2"):
+            return "win" if away_goals >= home_goals else "lose"
+        if value_name in ("Home/Away", "12"):
+            return "win" if home_goals != away_goals else "lose"
+
+    elif market == "Goals Over/Under":
+        try:
+            if value_name.startswith("Over "):
+                line = float(value_name.split()[1])
+                return "win" if total > line else "lose"
+            if value_name.startswith("Under "):
+                line = float(value_name.split()[1])
+                return "win" if total < line else "lose"
+        except (ValueError, IndexError):
+            return "unknown"
+
+    elif market == "Asian Handicap":
+        parts = value_name.split()
+        if len(parts) != 2:
+            return "unknown"
+        team, handicap_str = parts
+        try:
+            handicap = float(handicap_str)
+        except ValueError:
+            return "unknown"
+        # Только целые и .5 (четвертные -0.25/-0.75 не поддерживаем)
+        if abs(handicap * 2 - round(handicap * 2)) > 1e-6:
+            return "unknown"
+
+        # Применяем гандикап к СВОЕЙ команде и сравниваем с соперником
+        if team == "Home":
+            ours = home_goals + handicap
+            theirs = away_goals
+        elif team == "Away":
+            ours = away_goals + handicap
+            theirs = home_goals
+        else:
+            return "unknown"
+
+        if ours > theirs:
+            return "win"
+        elif ours < theirs:
+            return "lose"
+        else:
+            return "void"
+
+    return "unknown"
+
+
 def update_results():
     """Обновить результаты для всех sent-прогнозов без результата.
 
@@ -61,7 +135,7 @@ def update_results():
         conn.execute("PRAGMA foreign_keys = ON")
         cursor = conn.cursor()
         cursor.execute("""
-            SELECT id, fixture_id, prediction
+            SELECT id, fixture_id, prediction, bookmaker, market, value_name, odd_at_prediction
             FROM predictions
             WHERE status = 'sent' AND (result IS NULL OR result = '')
         """)
@@ -98,13 +172,20 @@ def update_results():
                 print(f"  Матч {fid}: счёт неизвестен")
                 continue
 
-            result = evaluate_prediction(row["prediction"], home, away)
+            if row["market"] and row["value_name"]:
+                result = evaluate_structured(row["market"], row["value_name"], home, away)
+            else:
+                result = evaluate_prediction(row["prediction"] or "", home, away)
             cursor.execute(
                 "UPDATE predictions SET result=? WHERE id=?",
                 (result, row["id"])
             )
             conn.commit()
-            print(f"  Прогноз #{row['id']}: {row['prediction']} → {home}:{away} → {result}")
+            if row["market"] and row["value_name"]:
+                pred_label = f"{row['market']} / {row['value_name']}"
+            else:
+                pred_label = row["prediction"] or "?"
+            print(f"  Прогноз #{row['id']}: {pred_label} → {home}:{away} → {result}")
     finally:
         conn.close()
 

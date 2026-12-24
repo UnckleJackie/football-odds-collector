@@ -46,7 +46,11 @@ cursor.execute("""
 CREATE TABLE IF NOT EXISTS predictions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     fixture_id INTEGER NOT NULL,
-    prediction TEXT NOT NULL,
+    bookmaker TEXT,
+    market TEXT,
+    value_name TEXT,
+    odd_at_prediction REAL,
+    prediction TEXT,
     status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'sent')),
     result TEXT CHECK (result IS NULL OR result IN ('win', 'lose', 'void', 'unknown')),
     created_at TEXT NOT NULL,

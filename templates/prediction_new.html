@@ -5,11 +5,12 @@
     <title>Новый прогноз</title>
     <style>
         body { font-family: Arial, sans-serif; margin: 30px; background: #f5f5f5; }
-        form { background: #fff; padding: 20px; border-radius: 8px; max-width: 600px; }
+        form { background: #fff; padding: 20px; border-radius: 8px; max-width: 700px; }
         label { display: block; margin-top: 15px; font-weight: bold; }
         select, textarea { width: 100%; padding: 8px; margin-top: 5px; box-sizing: border-box; }
         button { margin-top: 20px; padding: 10px 20px; background: #4a6fa5; color: #fff; border: none; border-radius: 4px; cursor: pointer; font-size: 15px; }
         button:hover { background: #3a5a8a; }
+        .hint { color: #666; font-size: 12px; margin-top: 10px; }
     </style>
 </head>
 <body>
@@ -22,16 +23,62 @@
             <option value="">— выберите матч —</option>
             {% for f in fixtures %}
             <option value="{{ f.id }}">
-                {{ f.home_team }} — {{ f.away_team }} ({{ f.match_date[:10] }})
+                {{ f.league_name or '?' }}: {{ f.home_team }} — {{ f.away_team }} ({{ f.match_date[:16] }})
             </option>
             {% endfor %}
         </select>
 
-        <label for="prediction">Прогноз:</label>
-        <textarea name="prediction" id="prediction" rows="4" 
-                  placeholder="Например: П1, тотал больше 2.5, обе забьют..." required></textarea>
+        <label for="bookmaker">Букмекер:</label>
+        <select name="bookmaker" id="bookmaker">
+            <option value="">— не выбран —</option>
+            {% for b in bookmakers %}
+            <option value="{{ b }}">{{ b }}</option>
+            {% endfor %}
+        </select>
+
+        <label for="market">Рынок:</label>
+        <select name="market" id="market">
+            <option value="">— не выбран —</option>
+            {% for m in markets %}
+            <option value="{{ m }}">{{ m }}</option>
+            {% endfor %}
+        </select>
+
+        <label for="value_name">Значение (исход):</label>
+        <select name="value_name" id="value_name">
+            <option value="">— сначала выберите рынок —</option>
+        </select>
+
+        <label for="prediction">Комментарий (опционально):</label>
+        <textarea name="prediction" id="prediction" rows="3" placeholder="Например: уверен, что забьют"></textarea>
+
+        <p class="hint">Если заполнены рынок + значение — прогноз структурированный, результат определится автоматически по счёту. Комментарий — по желанию.</p>
 
         <button type="submit">Отправить прогноз</button>
     </form>
+
+    <script>
+        const valuesByMarket = {{ values_by_market_json|safe }};
+        const marketSelect = document.getElementById('market');
+        const valueSelect = document.getElementById('value_name');
+
+        marketSelect.addEventListener('change', function() {
+            const market = this.value;
+            valueSelect.innerHTML = '';
+
+            if (!market || !valuesByMarket[market]) {
+                valueSelect.innerHTML = '<option value="">— сначала выберите рынок —</option>';
+                return;
+            }
+
+            valueSelect.innerHTML = '<option value="">— выберите значение —</option>';
+            valuesByMarket[market].forEach(function(v) {
+                const opt = document.createElement('option');
+                opt.value = v;
+                opt.textContent = v;
+                valueSelect.appendChild(opt);
+            });
+        });
+    </script>
 </body>
 </html>

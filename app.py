@@ -1,3 +1,4 @@
+import json
 from fastapi import FastAPI, Request, Form
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
@@ -160,63 +161,95 @@ def matches(
 
 @app.get("/prediction/new", response_class=HTMLResponse)
 def prediction_new(request: Request):
-    """Страница с формой создания прогноза.
+    """Страница с формой создания прогноза (структурированная).
 
-    Выбирает предстоящие матчи (status='NS', home_team не NULL),
-    сортирует по дате, LIMIT 50 — для выпадающего списка в форме.
+    Отдаёт справочники: fixtures (NS), bookmakers, markets, values_by_market (JSON).
     """
     conn = get_db()
     try:
         cursor = conn.cursor()
+
         cursor.execute("""
-            SELECT id, home_team, away_team, match_date
+            SELECT id, home_team, away_team, match_date, league_name
             FROM fixtures
-            WHERE home_team IS NOT NULL
-                AND status = 'NS'
+            WHERE home_team IS NOT NULL AND status = 'NS'
             ORDER BY match_date ASC
-            LIMIT 50
+            LIMIT 100
         """)
         fixtures = [dict(r) for r in cursor.fetchall()]
+
+        cursor.execute("SELECT DISTINCT bookmaker FROM odds_snapshots ORDER BY bookmaker")
+        bookmakers = [r["bookmaker"] for r in cursor.fetchall()]
+
+        cursor.execute("SELECT DISTINCT market FROM odds_snapshots ORDER BY market")
+        markets = [r["market"] for r in cursor.fetchall()]
+
+        cursor.execute("SELECT DISTINCT market, value_name FROM odds_snapshots ORDER BY market, value_name")
+        values_by_market = {}
+        for r in cursor.fetchall():
+            values_by_market.setdefault(r["market"], []).append(r["value_name"])
     finally:
         conn.close()
+
     return templates.TemplateResponse(
         request=request,
         name="prediction_new.html",
-        context={"fixtures": fixtures}
+        context={
+            "fixtures": fixtures,
+            "bookmakers": bookmakers,
+            "markets": markets,
+            "values_by_market_json": json.dumps(values_by_market, ensure_ascii=False),
+        }
     )
 
 
 @app.post("/prediction/create")
 def prediction_create(
     fixture_id: int = Form(...),
-    prediction: str = Form(...)
+    bookmaker: str = Form(""),
+    market: str = Form(""),
+    value_name: str = Form(""),
+    prediction: str = Form(""),
 ):
     """Принять форму и сохранить прогноз.
 
-    Вставляет строку в predictions со status='pending'.
-    При пустом прогнозе или несуществующем fixture_id (IntegrityError
-    от FK) — редирект обратно на форму. При успехе — редирект на /predictions.
-
-    Args:
-        fixture_id: ID матча из формы.
-        prediction: текст прогноза из формы.
-
-    Returns:
-        RedirectResponse (PRG-паттерн, 303).
+    Структурированный (market + value_name) — приоритетный режим.
+    Если не заполнен — fallback на текстовый prediction (старая логика).
+    Коэффициент на момент прогноза (odd_at_prediction) подтягивается из БД.
     """
-    if not prediction.strip():
+    if not (market and value_name) and not prediction.strip():
         return RedirectResponse(url="/prediction/new", status_code=303)
-    
+
     conn = get_db()
     try:
         cursor = conn.cursor()
+
+        odd_at_prediction = None
+        if bookmaker and market and value_name:
+            cursor.execute("""
+                SELECT odd FROM odds_snapshots
+                WHERE fixture_id = ? AND bookmaker = ? AND market = ? AND value_name = ?
+                ORDER BY created_at DESC LIMIT 1
+            """, (fixture_id, bookmaker, market, value_name))
+            row = cursor.fetchone()
+            if row:
+                odd_at_prediction = row["odd"]
+
         cursor.execute("""
-            INSERT INTO predictions (fixture_id, prediction, status, created_at)
-            VALUES (?, ?, 'pending', datetime('now'))
-        """, (fixture_id, prediction))
+            INSERT INTO predictions
+                (fixture_id, bookmaker, market, value_name, odd_at_prediction, prediction, status, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, 'pending', datetime('now'))
+        """, (
+            fixture_id,
+            bookmaker or None,
+            market or None,
+            value_name or None,
+            odd_at_prediction,
+            prediction.strip() or None,
+        ))
         conn.commit()
     except sqlite3.IntegrityError:
-        print(f"Прогноз на fixture_id={fixture_id} не создан: матча нет в БД")
+        print(f"Прогноз не создан: fixture_id={fixture_id} не существует")
         return RedirectResponse(url="/prediction/new", status_code=303)
     finally:
         conn.close()
@@ -234,8 +267,9 @@ def predictions_list(request: Request):
     try:
         cursor = conn.cursor()
         cursor.execute("""
-            SELECT p.id, p.fixture_id, p.prediction, p.status, p.result, p.created_at, p.sent_at,
-            f.home_team, f.away_team, f.match_date
+            SELECT p.id, p.fixture_id, p.bookmaker, p.market, p.value_name, p.odd_at_prediction,
+                p.prediction, p.status, p.result, p.created_at, p.sent_at,
+                f.home_team, f.away_team, f.match_date
             FROM predictions p
             LEFT JOIN fixtures f ON f.id = p.fixture_id
             ORDER BY p.created_at DESC
