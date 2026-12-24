@@ -72,7 +72,18 @@
 - predictions — прогнозы (fixture_id, prediction, status, result, created_at, sent_at)
 
 ## Скриншоты
-(добавить позже: docs/screenshots/matches.png и т.д.)
+
+### Матчи и коэффициенты (фильтры, пагинация, история)
+![Матчи](docs/screenshots/Screen_matches_01.png)
+
+### Форма прогноза (зависимые выпадающие списки)
+![Новый прогноз](docs/screenshots/Screen_prediction_new_01.png)
+
+### Список прогнозов со статусами и результатами
+![Прогнозы](docs/screenshots/Screen_predictions_01.png)
+
+### Уведомление в Telegram
+![Telegram](docs/screenshots/Screen_bot_01.png)
 
 ## Лицензия
 MIT
