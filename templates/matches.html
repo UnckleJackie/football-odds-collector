@@ -13,6 +13,8 @@
             table { border-collapse: collapse; width: 100%; background: #fff; }
             th, td { border: 1px solid #ddd; padding: 8px; text-align: left; font-size: 13px; }
             th { background: #4a6fa5; color: #fff; }
+            th a { color: #fff; text-decoration: none; }
+            th a:hover { text-decoration: underline; }
             tr:nth-child(even) { background: #f9f9f9; }
             th.check, td.check { width: 24px; text-align: center; }
             .up { color: #2e7d32; font-weight: bold; }
@@ -26,15 +28,38 @@
             .actions button { padding: 8px 16px; background: #4a6fa5; color: #fff; border: none; border-radius: 4px; cursor: pointer; font-size: 14px; }
             .actions button:hover { background: #3a5a8a; }
             .hint { color: #666; font-size: 12px; margin-top: 6px; }
+            @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
         </style>
     </head>
     <body>
+        <div id="loading-overlay" style="display:none; position:fixed; left:0; top:0; width:100%; height:100%; background:rgba(255,255,255,0.75); z-index:9999; text-align:center; padding-top:20%;">
+            <div style="border:6px solid #ddd; border-top:6px solid #4a6fa5; border-radius:50%; width:50px; height:50px; margin:0 auto 10px; animation:spin 1s linear infinite;"></div>
+            <div style="color:#333; font-size:16px;">Подождите...</div>
+        </div>
+
         <h1>Матчи и коэффициенты</h1>
         <p class="info">Всего строк: {{ total }} (страница {{ page }} из {{ total_pages }})</p>
 
         {% include "_nav.html" %}
 
-        <form class="filters" method="get" action="/matches">
+        {% set qs = "bookmaker=" ~ (current_bookmaker|urlencode)
+           ~ "&market=" ~ (current_market|urlencode)
+           ~ "&league_id=" ~ (current_league_id|urlencode)
+           ~ "&team=" ~ (current_team|urlencode)
+           ~ "&date_from=" ~ date_from
+           ~ "&date_to=" ~ date_to
+           ~ "&page_size=" ~ page_size %}
+
+        {% macro sort_link(col, label) %}
+            <a href="/matches?{{ qs }}&sort={{ col }}&order={% if sort == col and order == 'asc' %}desc{% else %}asc{% endif %}&page=1">
+                {{ label }}{% if sort == col %} {{ '▲' if order == 'asc' else '▼' }}{% endif %}
+            </a>
+        {% endmacro %}
+
+        <form class="filters" method="get" action="/matches" id="filters-form">
+            <input type="hidden" name="sort" value="{{ sort }}">
+            <input type="hidden" name="order" value="{{ order }}">
+
             <label for="bookmaker">Букмекер:</label>
             <select name="bookmaker" id="bookmaker">
                 <option value="">Все</option>
@@ -59,6 +84,9 @@
                 {% endfor %}
             </select>
 
+            <label for="team">Команда:</label>
+            <input type="text" name="team" id="team" value="{{ current_team }}" placeholder="например, Arsenal">
+
             <br>
             <label for="date_from">Дата с:</label>
             <input type="date" name="date_from" id="date_from" value="{{ date_from }}">
@@ -75,6 +103,7 @@
 
             <button type="submit">Применить</button>
             <a href="/matches">Сбросить</a>
+            <div class="hint">Фильтры применяются автоматически при выборе (или нажми «Применить» / Enter).</div>
         </form>
 
         <form method="post" action="/prediction/create_selected">
@@ -82,16 +111,16 @@
                 <thead>
                     <tr>
                         <th class="check"><input type="checkbox" id="select-all" title="Выбрать все на странице"></th>
-                        <th>Лига</th>
-                        <th>Матч</th>
-                        <th>Дата</th>
-                        <th>Букмекер</th>
-                        <th>Рынок</th>
-                        <th>Значение</th>
-                        <th>Открытие</th>
-                        <th>Текущий</th>
+                        <th>{{ sort_link('league', 'Лига') }}</th>
+                        <th>{{ sort_link('home', 'Матч') }}</th>
+                        <th>{{ sort_link('match_date', 'Дата') }}</th>
+                        <th>{{ sort_link('bookmaker', 'Букмекер') }}</th>
+                        <th>{{ sort_link('market', 'Рынок') }}</th>
+                        <th>{{ sort_link('value', 'Значение') }}</th>
+                        <th>{{ sort_link('opening', 'Открытие') }}</th>
+                        <th>{{ sort_link('current', 'Текущий') }}</th>
                         <th>Δ</th>
-                        <th>Снимков</th>
+                        <th>{{ sort_link('snapshots', 'Снимков') }}</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -130,26 +159,42 @@
             <div class="actions">
                 <textarea name="comment" rows="2" placeholder="Комментарий (опционально, применится ко всем выбранным)"></textarea>
                 <button type="submit">Отправить выбранные в бот</button>
-                <div class="hint">Отметь галочками строки → «Отправить в бот». Через ≤60 сек уведомления придут в Telegram (если notifier.py запущен). Выбор сохраняется только на текущей странице.</div>
+                <div class="hint">Отметь галочками строки → «Отправить в бот». Через ≤60 сек уведомления придут в Telegram.</div>
             </div>
         </form>
 
         {% if total_pages > 1 %}
         <div class="pagination">
             {% if page > 1 %}
-            <a href="/matches?bookmaker={{ current_bookmaker|urlencode }}&market={{ current_market|urlencode }}&league_id={{ current_league_id|urlencode }}&date_from={{ date_from }}&date_to={{ date_to }}&page={{ page - 1 }}&page_size={{ page_size }}">← Назад</a>
+            <a href="/matches?{{ qs }}&sort={{ sort }}&order={{ order }}&page={{ page - 1 }}">← Назад</a>
             {% endif %}
             <span>Страница {{ page }} из {{ total_pages }}</span>
             {% if page < total_pages %}
-            <a href="/matches?bookmaker={{ current_bookmaker|urlencode }}&market={{ current_market|urlencode }}&league_id={{ current_league_id|urlencode }}&date_from={{ date_from }}&date_to={{ date_to }}&page={{ page + 1 }}&page_size={{ page_size }}">Вперёд →</a>
+            <a href="/matches?{{ qs }}&sort={{ sort }}&order={{ order }}&page={{ page + 1 }}">Вперёд →</a>
             {% endif %}
         </div>
         {% endif %}
 
         <script>
+            const overlay = document.getElementById('loading-overlay');
+            function showOverlay() { if (overlay) overlay.style.display = 'block'; }
+
+            const filterForm = document.getElementById('filters-form');
+            if (filterForm) {
+                filterForm.addEventListener('submit', showOverlay);
+                filterForm.querySelectorAll('select, input[type="date"], input[type="text"]').forEach(function(el){
+                    el.addEventListener('change', function(){ showOverlay(); filterForm.submit(); });
+                });
+            }
+            document.querySelectorAll('.pagination a, th a').forEach(function(a){
+                a.addEventListener('click', showOverlay);
+            });
+            const bulkForm = document.querySelector('form[action="/prediction/create_selected"]');
+            if (bulkForm) bulkForm.addEventListener('submit', showOverlay);
+
             const selectAll = document.getElementById('select-all');
             if (selectAll) {
-                selectAll.addEventListener('change', function() {
+                selectAll.addEventListener('change', function(){
                     document.querySelectorAll('input[name="selected"]').forEach(cb => cb.checked = this.checked);
                 });
             }

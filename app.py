@@ -1,11 +1,28 @@
+import os
 import json
+import sqlite3
+from dotenv import load_dotenv
 from fastapi import FastAPI, Request, Form
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
-import sqlite3
+
+load_dotenv()   # ← обязательно, иначе health_json не увидит ключи из .env
 
 app = FastAPI()
 templates = Jinja2Templates(directory="templates")
+
+SORT_COLUMNS = {
+    "match_date": "f.match_date",
+    "league": "f.league_name",
+    "home": "f.home_team",
+    "away": "f.away_team",
+    "bookmaker": "o.bookmaker",
+    "market": "o.market",
+    "value": "o.value_name",
+    "opening": "opening",
+    "current": "current",
+    "snapshots": "snapshots",
+}
 
 def get_db():
     conn = sqlite3.connect("football.db")
@@ -13,19 +30,58 @@ def get_db():
     conn.execute("PRAGMA foreign_keys = ON")
     return conn
 
-@app.get("/", response_class=HTMLResponse)
-def index(request: Request):
-    """Главная страница — приветствие и меню навигации."""
-    return templates.TemplateResponse(
-        request=request,
-        name="index.html",
-        context={"title": "Футбольный сборщик", "message": "Сервер работает!"}
-    )
+@app.get("/")
+def index():
+    """Главная: редирект на список прогнозов (по умолчанию)."""
+    return RedirectResponse(url="/predictions", status_code=303)
+
 
 @app.get("/health", response_class=HTMLResponse)
 def health():
     """Проверка, что сервер жив. Возвращает простой HTML."""
     return "<h1>OK</h1><p>Сервер работает.</p>"
+
+
+@app.get("/health/json")
+def health_json():
+    """JSON-статус для индикатора в шапке."""
+    checks = {}
+    ok = True
+    last_collect = None
+    try:
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("SELECT COUNT(*), MAX(created_at) FROM odds_snapshots")
+        odds_count, last_collect = cur.fetchone()
+        conn.close()
+        checks["db"] = "ok"
+        checks["odds_count"] = odds_count
+        checks["last_collect"] = last_collect
+    except Exception as e:
+        ok = False
+        checks["db"] = f"error: {e}"
+
+    if not os.getenv("API_SPORTS_KEY"):
+        ok = False
+        checks["api_key"] = "missing"
+    if not (os.getenv("TELEGRAM_TOKEN") and os.getenv("TELEGRAM_CHAT_ID")):
+        ok = False
+        checks["telegram"] = "missing"
+    if last_collect is None:
+        ok = False
+        checks["collect"] = "no odds collected yet"
+
+    reasons = []
+    if checks.get("db") != "ok":
+        reasons.append(str(checks.get("db")))
+    if checks.get("api_key") == "missing":
+        reasons.append("API_SPORTS_KEY missing")
+    if checks.get("telegram") == "missing":
+        reasons.append("TELEGRAM_TOKEN/CHAT_ID missing")
+    if checks.get("collect"):
+        reasons.append("no odds collected yet")
+    return {"ok": ok, "reason": "; ".join(reasons) if reasons else "OK", "checks": checks}
+
 
 @app.get("/matches", response_class=HTMLResponse)
 def matches(
@@ -33,33 +89,35 @@ def matches(
     bookmaker: str = "",
     market: str = "",
     league_id: str = "",
+    team: str = "",
     date_from: str = "",
     date_to: str = "",
+    sort: str = "match_date",
+    order: str = "desc",
     page: int = 1,
     page_size: int = 50,
 ):
-    """Страница со списком матчей и коэффициентами.
-
-    Поддерживает фильтры (?bookmaker=, ?market=, ?league_id=, ?date_from=&date_to=)
-    и пагинацию (?page=N&page_size=20|50|100|500).
-    SQL с GROUP BY и коррелированными подзапросами: opening/current + COUNT(*).
-    """
+    """Страница матчей: фильтры (букмекер, рынок, лига, команда, даты),
+    сортировка (whitelist), пагинация."""
     if page_size not in (20, 50, 100, 500):
         page_size = 50
     if page < 1:
         page = 1
+    if sort not in SORT_COLUMNS:
+        sort = "match_date"
+    if order.lower() not in ("asc", "desc"):
+        order = "desc"
+    sort_col = SORT_COLUMNS[sort]
+    order_sql = "ASC" if order.lower() == "asc" else "DESC"
 
     conn = get_db()
     try:
         cursor = conn.cursor()
 
-        # Справочники для выпадающих списков
         cursor.execute("SELECT DISTINCT bookmaker FROM odds_snapshots ORDER BY bookmaker")
         bookmakers = [r["bookmaker"] for r in cursor.fetchall()]
-
         cursor.execute("SELECT DISTINCT market FROM odds_snapshots ORDER BY market")
         markets = [r["market"] for r in cursor.fetchall()]
-
         cursor.execute("""
             SELECT DISTINCT f.league_id, f.league_name
             FROM fixtures f
@@ -68,7 +126,6 @@ def matches(
         """)
         leagues = [dict(r) for r in cursor.fetchall()]
 
-        # WHERE + params
         where = "WHERE f.home_team IS NOT NULL"
         params = []
         if bookmaker:
@@ -80,6 +137,11 @@ def matches(
         if league_id:
             where += " AND f.league_id = ?"
             params.append(league_id)
+        if team:
+            where += " AND (f.home_team LIKE ? OR f.away_team LIKE ?)"
+            like = f"%{team}%"
+            params.append(like)
+            params.append(like)
         if date_from:
             where += " AND substr(f.match_date, 1, 10) >= ?"
             params.append(date_from)
@@ -87,7 +149,6 @@ def matches(
             where += " AND substr(f.match_date, 1, 10) <= ?"
             params.append(date_to)
 
-        # Общее число групп
         cursor.execute(f"""
             SELECT COUNT(*) FROM (
                 SELECT 1
@@ -131,7 +192,7 @@ def matches(
             LEFT JOIN fixtures f ON f.id = o.fixture_id
             {where}
             GROUP BY o.fixture_id, o.bookmaker, o.market, o.value_name
-            ORDER BY f.match_date DESC, o.bookmaker, o.market, o.value_name
+            ORDER BY {sort_col} {order_sql}, o.bookmaker, o.market, o.value_name
             LIMIT ? OFFSET ?
         """, params + [page_size, offset])
 
@@ -151,13 +212,17 @@ def matches(
             "current_bookmaker": bookmaker,
             "current_market": market,
             "current_league_id": league_id,
+            "current_team": team,
             "date_from": date_from,
             "date_to": date_to,
+            "sort": sort,
+            "order": order,
             "page": page,
             "page_size": page_size,
             "total_pages": total_pages,
         }
     )
+
 
 @app.get("/prediction/new", response_class=HTMLResponse)
 def prediction_new(request: Request):

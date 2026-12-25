@@ -5,4 +5,30 @@
     <a href="/predictions">Все прогнозы</a> |
     <a href="/stats">Статистика</a> |
     <a href="/health">Проверка сервера</a>
+    <span id="health-indicator" title="Проверка..." style="float:right;">
+        <span id="health-dot" style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#999;vertical-align:middle;"></span>
+        <span id="health-text" style="font-size:12px;color:#666;vertical-align:middle;">проверка...</span>
+    </span>
 </nav>
+<script>
+(function(){
+  function setHealth(ok, reason){
+    var dot = document.getElementById('health-dot');
+    var text = document.getElementById('health-text');
+    var ind = document.getElementById('health-indicator');
+    if (!dot) return;
+    dot.style.background = ok ? '#2e7d32' : '#c62828';
+    text.textContent = ok ? 'OK' : 'Ошибка';
+    ind.title = ok ? 'Сервер работает' : (reason || 'Ошибка');
+  }
+  function check(){
+    fetch('/health/json').then(function(r){ return r.json(); }).then(function(d){
+      setHealth(d.ok, d.reason);
+    }).catch(function(e){
+      setHealth(false, 'Нет связи с сервером: ' + e);
+    });
+  }
+  check();
+  setInterval(check, 30000);
+})();
+</script>
