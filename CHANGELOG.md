@@ -11,6 +11,12 @@
 - Динамические фильтры (авто-применение при выборе) + overlay «Подождите...» (#2)
 - Редирект `/` → `/predictions` (#7, частично)
 
+### Added
+- Пагинация `/predictions` (20/50/100/500), COUNT для total, LIMIT/OFFSET (#7)
+
+### Performance
+- Индексы `predictions(created_at)`, `predictions(result)` — ускорение `/predictions` и `/stats` (#7)
+
 ### Changed
 - `/matches`: фильтры применяются автоматически, кнопка «Применить» остаётся для Enter
 
