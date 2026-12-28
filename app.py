@@ -322,30 +322,55 @@ def prediction_create(
 
 
 @app.get("/predictions", response_class=HTMLResponse)
-def predictions_list(request: Request):
-    """Страница со списком всех прогнозов.
+def predictions_list(
+    request: Request,
+    page: int = 1,
+    page_size: int = 50,
+):
+    """Страница со списком всех прогнозов (с пагинацией).
 
-    JOIN с fixtures для имён команд. Сортировка по created_at DESC.
-    Показывает статус (pending/sent), sent_at, result.
+    Query-параметры: page (>=1), page_size (20/50/100/500).
     """
+    if page_size not in (20, 50, 100, 500):
+        page_size = 50
+    if page < 1:
+        page = 1
+
     conn = get_db()
     try:
         cursor = conn.cursor()
+
+        cursor.execute("SELECT COUNT(*) FROM predictions")
+        total = cursor.fetchone()[0]
+
+        total_pages = max(1, (total + page_size - 1) // page_size)
+        if page > total_pages:
+            page = total_pages
+        offset = (page - 1) * page_size
+
         cursor.execute("""
             SELECT p.id, p.fixture_id, p.bookmaker, p.market, p.value_name, p.odd_at_prediction,
-                p.prediction, p.status, p.result, p.created_at, p.sent_at,
-                f.home_team, f.away_team, f.match_date
+                   p.prediction, p.status, p.result, p.created_at, p.sent_at,
+                   f.home_team, f.away_team, f.match_date
             FROM predictions p
             LEFT JOIN fixtures f ON f.id = p.fixture_id
             ORDER BY p.created_at DESC
-        """)
+            LIMIT ? OFFSET ?
+        """, (page_size, offset))
         rows = [dict(r) for r in cursor.fetchall()]
     finally:
         conn.close()
+
     return templates.TemplateResponse(
         request=request,
         name="predictions.html",
-        context={"rows": rows}
+        context={
+            "rows": rows,
+            "total": total,
+            "page": page,
+            "page_size": page_size,
+            "total_pages": total_pages,
+        }
     )
 
 @app.get("/stats", response_class=HTMLResponse)
