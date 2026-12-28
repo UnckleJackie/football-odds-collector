@@ -23,6 +23,8 @@ CREATE TABLE IF NOT EXISTS fixtures (
     away_team TEXT,
     match_date TEXT,
     status TEXT,
+    home_goals INTEGER,
+    away_goals INTEGER,
     created_at TEXT
 )
 """)
