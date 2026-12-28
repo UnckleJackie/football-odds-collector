@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Match Winner (сводно)</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; background: #f5f5f5; }
+        h1 { color: #333; }
+        .info { color: #666; margin-bottom: 15px; }
+        .filters { background: #fff; padding: 12px; border-radius: 6px; margin-bottom: 15px; }
+        .filters label { margin-right: 5px; font-weight: bold; }
+        .filters select, .filters input, .filters button { padding: 5px 8px; margin-right: 10px; margin-bottom: 5px; }
+        table { border-collapse: collapse; width: 100%; background: #fff; }
+        th, td { border: 1px solid #ddd; padding: 6px 8px; text-align: center; font-size: 13px; }
+        th { background: #4a6fa5; color: #fff; }
+        td.left { text-align: left; }
+        tr:nth-child(even) { background: #f9f9f9; }
+        .pair { white-space: nowrap; font-size: 12px; }
+        .open { color: #666; }
+        .cur { font-weight: bold; }
+        .won { background: #c8e6c9; }
+        .pagination { margin-top: 15px; }
+        .pagination a, .pagination span { margin-right: 10px; }
+        .pagination a { color: #4a6fa5; }
+    </style>
+</head>
+<body>
+    <h1>Match Winner (сводно)</h1>
+    <p class="info">Всего: {{ total }} (страница {{ page }} из {{ total_pages }})</p>
+
+    {% include "_nav.html" %}
+
+    <form class="filters" method="get" action="/matches/winner" id="filters-form">
+        <label for="bookmaker">Букмекер:</label>
+        <select name="bookmaker" id="bookmaker" onchange="this.form.submit()">
+            <option value="">Все</option>
+            {% for b in bookmakers %}
+            <option value="{{ b }}" {% if b == current_bookmaker %}selected{% endif %}>{{ b }}</option>
+            {% endfor %}
+        </select>
+
+        <label for="league_id">Лига:</label>
+        <select name="league_id" id="league_id" onchange="this.form.submit()">
+            <option value="">Все</option>
+            {% for l in leagues %}
+            <option value="{{ l.league_id }}" {% if l.league_id|string == current_league_id %}selected{% endif %}>{{ l.league_name }}</option>
+            {% endfor %}
+        </select>
+
+        <label for="team">Команда:</label>
+        <input type="text" name="team" id="team" value="{{ current_team }}">
+
+        <label for="date_from">Дата с:</label>
+        <input type="date" name="date_from" id="date_from" value="{{ date_from }}">
+
+        <label for="date_to">по:</label>
+        <input type="date" name="date_to" id="date_to" value="{{ date_to }}">
+
+        <label for="page_size">На странице:</label>
+        <select name="page_size" id="page_size" onchange="this.form.submit()">
+            {% for ps in [20, 50, 100, 500] %}
+            <option value="{{ ps }}" {% if ps == page_size %}selected{% endif %}>{{ ps }}</option>
+            {% endfor %}
+        </select>
+
+        <button type="submit">Применить</button>
+        <a href="/matches/winner">Сбросить</a>
+    </form>
+
+    <table>
+        <thead>
+            <tr>
+                <th>Матч</th>
+                <th>Дата</th>
+                <th>Букмекер</th>
+                <th>Home (откр / тек)</th>
+                <th>Draw (откр / тек)</th>
+                <th>Away (откр / тек)</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in rows %}
+            <tr>
+                <td class="left">
+                    {{ row.home_team or '?' }} — {{ row.away_team or '?' }}
+                    {% if row.home_goals is not none and row.away_goals is not none %}
+                    <br><small><b>{{ row.home_goals }}:{{ row.away_goals }}</b> ({{ row.status }})</small>
+                    {% endif %}
+                </td>
+                <td class="left">{{ (row.match_date or '?')[:16] }}</td>
+                <td>{{ row.bookmaker }}</td>
+                <td class="{% if row.home_won %}won{% endif %}">
+                    <span class="open">{{ "%.2f"|format(row.home_opening) if row.home_opening is not none else '—' }}</span> /
+                    <span class="cur">{{ "%.2f"|format(row.home_current) if row.home_current is not none else '—' }}</span>
+                </td>
+                <td class="{% if row.draw_won %}won{% endif %}">
+                    <span class="open">{{ "%.2f"|format(row.draw_opening) if row.draw_opening is not none else '—' }}</span> /
+                    <span class="cur">{{ "%.2f"|format(row.draw_current) if row.draw_current is not none else '—' }}</span>
+                </td>
+                <td class="{% if row.away_won %}won{% endif %}">
+                    <span class="open">{{ "%.2f"|format(row.away_opening) if row.away_opening is not none else '—' }}</span> /
+                    <span class="cur">{{ "%.2f"|format(row.away_current) if row.away_current is not none else '—' }}</span>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    {% if total_pages > 1 %}
+    <div class="pagination">
+        {% if page > 1 %}
+        <a href="/matches/winner?bookmaker={{ current_bookmaker|urlencode }}&league_id={{ current_league_id|urlencode }}&team={{ current_team|urlencode }}&date_from={{ date_from }}&date_to={{ date_to }}&page={{ page - 1 }}&page_size={{ page_size }}">← Назад</a>
+        {% endif %}
+        <span>Страница {{ page }} из {{ total_pages }}</span>
+        {% if page < total_pages %}
+        <a href="/matches/winner?bookmaker={{ current_bookmaker|urlencode }}&league_id={{ current_league_id|urlencode }}&team={{ current_team|urlencode }}&date_from={{ date_from }}&date_to={{ date_to }}&page={{ page + 1 }}&page_size={{ page_size }}">Вперёд →</a>
+        {% endif %}
+    </div>
+    {% endif %}
+</body>
+</html>

@@ -5,6 +5,7 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, Request, Form
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
+from evaluation import evaluate_structured
 
 load_dotenv()   # ← обязательно, иначе health_json не увидит ключи из .env
 
@@ -220,6 +221,130 @@ def matches(
             "page": page,
             "page_size": page_size,
             "total_pages": total_pages,
+        }
+    )
+
+
+@app.get("/matches/winner", response_class=HTMLResponse)
+def matches_winner(
+    request: Request,
+    bookmaker: str = "",
+    league_id: str = "",
+    team: str = "",
+    date_from: str = "",
+    date_to: str = "",
+    page: int = 1,
+    page_size: int = 50,
+):
+    """Сводная таблица Match Winner: одна строка = матч + букмекер.
+
+    Колонки: Home opening/current, Draw opening/current, Away opening/current.
+    Фильтры: bookmaker, league_id, team, date_from, date_to.
+    """
+    if page_size not in (20, 50, 100, 500):
+        page_size = 50
+    if page < 1:
+        page = 1
+
+    conn = get_db()
+    try:
+        cursor = conn.cursor()
+
+        cursor.execute("SELECT DISTINCT bookmaker FROM odds_snapshots ORDER BY bookmaker")
+        bookmakers = [r["bookmaker"] for r in cursor.fetchall()]
+        cursor.execute("""
+            SELECT DISTINCT f.league_id, f.league_name
+            FROM fixtures f WHERE f.league_id IS NOT NULL
+            ORDER BY f.league_name
+        """)
+        leagues = [dict(r) for r in cursor.fetchall()]
+
+        where = "WHERE o.market = 'Match Winner' AND f.home_team IS NOT NULL"
+        params = []
+        if bookmaker:
+            where += " AND o.bookmaker = ?"
+            params.append(bookmaker)
+        if league_id:
+            where += " AND f.league_id = ?"
+            params.append(league_id)
+        if team:
+            where += " AND (f.home_team LIKE ? OR f.away_team LIKE ?)"
+            like = f"%{team}%"
+            params.append(like)
+            params.append(like)
+        if date_from:
+            where += " AND substr(f.match_date, 1, 10) >= ?"
+            params.append(date_from)
+        if date_to:
+            where += " AND substr(f.match_date, 1, 10) <= ?"
+            params.append(date_to)
+
+        cursor.execute(f"""
+            SELECT COUNT(*) FROM (
+                SELECT 1 FROM odds_snapshots o
+                LEFT JOIN fixtures f ON f.id = o.fixture_id
+                {where}
+                GROUP BY o.fixture_id, o.bookmaker
+            )
+        """, params)
+        total = cursor.fetchone()[0]
+
+        total_pages = max(1, (total + page_size - 1) // page_size)
+        if page > total_pages:
+            page = total_pages
+        offset = (page - 1) * page_size
+
+        cursor.execute(f"""
+            SELECT
+                f.id AS fixture_id,
+                f.home_team, f.away_team, f.league_name, f.match_date,
+                f.status, f.home_goals, f.away_goals,
+                o.bookmaker,
+                (SELECT odd FROM odds_snapshots o2
+                 WHERE o2.fixture_id = o.fixture_id AND o2.bookmaker = o.bookmaker
+                   AND o2.market = 'Match Winner' AND o2.value_name = 'Home'
+                 ORDER BY o2.created_at ASC LIMIT 1) AS home_opening,
+                (SELECT odd FROM odds_snapshots o2
+                 WHERE o2.fixture_id = o.fixture_id AND o2.bookmaker = o.bookmaker
+                   AND o2.market = 'Match Winner' AND o2.value_name = 'Home'
+                 ORDER BY o2.created_at DESC LIMIT 1) AS home_current,
+                (SELECT odd FROM odds_snapshots o2
+                 WHERE o2.fixture_id = o.fixture_id AND o2.bookmaker = o.bookmaker
+                   AND o2.market = 'Match Winner' AND o2.value_name = 'Draw'
+                 ORDER BY o2.created_at ASC LIMIT 1) AS draw_opening,
+                (SELECT odd FROM odds_snapshots o2
+                 WHERE o2.fixture_id = o.fixture_id AND o2.bookmaker = o.bookmaker
+                   AND o2.market = 'Match Winner' AND o2.value_name = 'Draw'
+                 ORDER BY o2.created_at DESC LIMIT 1) AS draw_current,
+                (SELECT odd FROM odds_snapshots o2
+                 WHERE o2.fixture_id = o.fixture_id AND o2.bookmaker = o.bookmaker
+                   AND o2.market = 'Match Winner' AND o2.value_name = 'Away'
+                 ORDER BY o2.created_at ASC LIMIT 1) AS away_opening,
+                (SELECT odd FROM odds_snapshots o2
+                 WHERE o2.fixture_id = o.fixture_id AND o2.bookmaker = o.bookmaker
+                   AND o2.market = 'Match Winner' AND o2.value_name = 'Away'
+                 ORDER BY o2.created_at DESC LIMIT 1) AS away_current
+            FROM odds_snapshots o
+            LEFT JOIN fixtures f ON f.id = o.fixture_id
+            {where}
+            GROUP BY o.fixture_id, o.bookmaker
+            ORDER BY f.match_date DESC, o.bookmaker
+            LIMIT ? OFFSET ?
+        """, params + [page_size, offset])
+
+        rows = [dict(r) for r in cursor.fetchall()]
+    finally:
+        conn.close()
+
+    return templates.TemplateResponse(
+        request=request,
+        name="matches_winner.html",
+        context={
+            "rows": rows, "total": total,
+            "bookmakers": bookmakers, "leagues": leagues,
+            "current_bookmaker": bookmaker, "current_league_id": league_id,
+            "current_team": team, "date_from": date_from, "date_to": date_to,
+            "page": page, "page_size": page_size, "total_pages": total_pages,
         }
     )
 
