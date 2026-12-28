@@ -173,6 +173,9 @@ def matches(
                 f.away_team,
                 f.league_name,
                 f.match_date,
+                f.status,
+                f.home_goals,
+                f.away_goals,
                 o.bookmaker,
                 o.market,
                 o.value_name,
@@ -198,6 +201,14 @@ def matches(
         """, params + [page_size, offset])
 
         rows = [dict(r) for r in cursor.fetchall()]
+        FINISHED = {"FT", "AET", "PEN"}
+        for row in rows:
+            row["won"] = False
+            if (row.get("status") in FINISHED
+                    and row.get("home_goals") is not None
+                    and row.get("away_goals") is not None):
+                res = evaluate_structured(row["market"], row["value_name"], row["home_goals"], row["away_goals"])
+                row["won"] = (res == "win")
     finally:
         conn.close()
 
@@ -333,6 +344,17 @@ def matches_winner(
         """, params + [page_size, offset])
 
         rows = [dict(r) for r in cursor.fetchall()]
+        FINISHED = {"FT", "AET", "PEN"}
+        for row in rows:
+            row["home_won"] = False
+            row["draw_won"] = False
+            row["away_won"] = False
+            if (row.get("status") in FINISHED
+                    and row.get("home_goals") is not None
+                    and row.get("away_goals") is not None):
+                row["home_won"] = (evaluate_structured("Match Winner", "Home", row["home_goals"], row["away_goals"]) == "win")
+                row["draw_won"] = (evaluate_structured("Match Winner", "Draw", row["home_goals"], row["away_goals"]) == "win")
+                row["away_won"] = (evaluate_structured("Match Winner", "Away", row["home_goals"], row["away_goals"]) == "win")
     finally:
         conn.close()
 

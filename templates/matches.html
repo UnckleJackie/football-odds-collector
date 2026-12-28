@@ -28,6 +28,7 @@
             .actions button { padding: 8px 16px; background: #4a6fa5; color: #fff; border: none; border-radius: 4px; cursor: pointer; font-size: 14px; }
             .actions button:hover { background: #3a5a8a; }
             .hint { color: #666; font-size: 12px; margin-top: 6px; }
+            .won { background: #c8e6c9 !important; font-weight: bold; }
             @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
         </style>
     </head>
@@ -125,12 +126,16 @@
                 </thead>
                 <tbody>
                     {% for row in rows %}
-                    <tr>
+                    <tr class="{% if row.won %}won{% endif %}">
                         <td class="check">
                             <input type="checkbox" name="selected" value="{{ row.fixture_id }}|{{ row.bookmaker }}|{{ row.market }}|{{ row.value_name }}">
                         </td>
                         <td>{{ row.league_name or '?' }}</td>
-                        <td>{{ row.home_team or '?' }} — {{ row.away_team or '?' }}</td>
+                        <td>{{ row.home_team or '?' }} — {{ row.away_team or '?' }}
+                            {% if row.home_goals is not none and row.away_goals is not none %}
+                            <br><small><b>{{ row.home_goals }}:{{ row.away_goals }}</b> ({{ row.status }})</small>
+                            {% endif %}
+                        </td>
                         <td>{{ (row.match_date or '?')[:16] }}</td>
                         <td>{{ row.bookmaker }}</td>
                         <td>{{ row.market }}</td>
