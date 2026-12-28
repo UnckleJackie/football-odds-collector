@@ -70,6 +70,16 @@ CREATE INDEX IF NOT EXISTS idx_predictions_status
     ON predictions (status)
 """)
 
+cursor.execute("""
+CREATE INDEX IF NOT EXISTS idx_predictions_created_at
+    ON predictions (created_at)
+""")
+
+cursor.execute("""
+CREATE INDEX IF NOT EXISTS idx_predictions_result
+    ON predictions (result)
+""")
+
 conn.commit()
 conn.close()
 print("База football.db инициализирована: fixtures, odds_snapshots, predictions")
